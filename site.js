@@ -4,12 +4,13 @@
 // newsletter / abmelden: Wert von action="https://….sibforms.com/serve/…" aus dem
 //   HTML-Code des jeweiligen Brevo-Formulars.
 const FORM_ENDPOINTS = {
-  test: '',        // Registrierung für den Recruiter-Test
+  test: '',        // Brevo-Formular „Testzugang“ (Benachrichtigung per Automation)
   // Brevo-Anmeldeformular „Newsletter &TALENTS“ (Double-Opt-in)
   newsletter: 'https://ce3252d7.sibforms.com/serve/MUIFAHXjBZr3sbG2xHQXke0cX_CU7Dhfd8RJ4gOpQFv_Kg8jlSWelOdH3rP9IRlRCgtrJiCdDXR4BE6DgcvbWWI2hX_v8oSbyuI5Uek6AfdSSJH9yyy-l_xXmeBpYMEP-d7YykabHr1xeTPvPghvTrVBNHGS_S8FN5Ws36lqharXcEsQqaqjX6ONuhBk7Gf-pH85_YHAZLJLKBfKow==',
   // Brevo-Abmeldeformular
   abmelden: 'https://ce3252d7.sibforms.com/serve/MUIFADLz3etXpeM-lJTAp6alYKUb5JU2GydAGDJjOUQEwABOmzaMH2TvPvVXVKSPbemQwMJXrb5OG2PM9hLe9M_jSWa4u2bWW6VlUPLJQwvGRQuR_l2bfXZhZTPpLYCFUOgEuAe3TDtXGYSoEsQIq1so-yL-JCGFha_-mGMsZTlpnn-emUx6f24ynN9He01hHPoHhT0wRlzn4QhkZw==',
-  kontakt: ''      // Kontaktformular
+  // Brevo-Formular „Kontakt“ (Benachrichtigung per Automation)
+  kontakt: 'https://ce3252d7.sibforms.com/serve/MUIFAKoj7TTlsiwN5nBOHs5L55iaLQyKci7OPhVzoEscYlcDhDE0ZvEQxuLj9cpFcLQM0Gxrb3uIf7gMRxhN_f57oogYUu_35OxZXH0D5fNLX6ChN9yS-Qe7Mlsd7JS16v_SX7BzeNklXfgMimTWpMXE_kE7MaLuvW4otGOTuSN1WYq0iY-FcYjjrbgjlSxiGKVrSgxwlCyeiMyh_g=='
 };
 const CONTACT_MAIL = 'hallo@andtalents.com';
 
@@ -17,8 +18,18 @@ const CONTACT_MAIL = 'hallo@andtalents.com';
 // Einstellungen → Kontaktattribute als Typ „Text“ angelegt und ins Anmeldeformular
 // aufgenommen sein. Leerer Name = wird nicht gesendet.
 const BREVO_ATTRIBUTES = {
-  zielgruppe: 'ZIELGRUPPE'      // Kandidat, Recruiter oder Allgemein
+  zielgruppe: 'ZIELGRUPPE',     // Kandidat, Recruiter oder Allgemein
+  name: 'NAME',                 // Kontakt, Testzugang
+  rolle: 'ROLLE',               // Kontakt („Ich schreibe als“), Testzugang
+  betreff: 'BETREFF',           // Kontakt
+  nachricht: 'NACHRICHT',       // Kontakt, Testzugang
+  unternehmen: 'UNTERNEHMEN',   // Testzugang
+  berufsgruppen: 'BERUFSGRUPPEN' // Testzugang
 };
+// Kontaktformular: „Ich schreibe als“ → ZIELGRUPPE mit denselben Werten wie beim
+// Newsletter. Andere Angaben (Presse, Partner, Sonstiges) setzen keine Zielgruppe,
+// damit ein vorhandener Wert eines Newsletter-Kontakts erhalten bleibt.
+const KONTAKT_ZIELGRUPPE = {'Recruiter / Unternehmen':'Recruiter', 'Kandidat/in':'Kandidat'};
 
 // Tracking: IDs eintragen, sobald die Konten eingerichtet sind. Geladen wird nur
 // nach Einwilligung im Cookie-Hinweis (Statistik → Google Analytics, Marketing → Meta Pixel).
@@ -54,11 +65,20 @@ function brevoFields(email,extra){
   return f;
 }
 function postBrevoFrame(endpoint,fields){
-  let sink=document.querySelector('iframe[name=at-brevo]');
-  if(!sink){sink=document.createElement('iframe');sink.name='at-brevo';sink.hidden=true;sink.title='Newsletter';document.body.appendChild(sink);}
-  const f=document.createElement('form');f.method='POST';f.action=endpoint;f.target='at-brevo';f.hidden=true;
+  // Je Sendung ein eigener Rahmen, damit sich zwei Sendungen nicht gegenseitig abbrechen
+  const name='at-brevo-'+Date.now()+'-'+Math.random().toString(36).slice(2,7);
+  const sink=document.createElement('iframe');sink.name=name;sink.hidden=true;sink.title='Formularversand';document.body.appendChild(sink);
+  const f=document.createElement('form');f.method='POST';f.action=endpoint;f.target=name;f.hidden=true;
   for(const [k,v] of Object.entries(fields)){const i=document.createElement('input');i.type='hidden';i.name=k;i.value=v;f.appendChild(i);}
-  document.body.appendChild(f);f.submit();setTimeout(()=>f.remove(),1000);
+  document.body.appendChild(f);f.submit();setTimeout(()=>f.remove(),1000);setTimeout(()=>sink.remove(),30000);
+}
+// Welche Formularfelder an Brevo gehen, je Formular
+function brevoExtra(type,data){
+  const g=k=>data.get(k)||'';
+  if(type==='newsletter')return {zielgruppe:g('zielgruppe')};
+  if(type==='kontakt')return {zielgruppe:KONTAKT_ZIELGRUPPE[g('rolle')]||'',name:g('name'),rolle:g('rolle'),betreff:g('betreff'),nachricht:g('nachricht')};
+  if(type==='test')return {zielgruppe:'Recruiter',name:g('name'),rolle:g('rolle'),unternehmen:g('unternehmen'),berufsgruppen:g('berufsgruppen'),nachricht:g('nachricht')};
+  return {};
 }
 function postBrevo(endpoint,email,extra={}){
   postBrevoFrame(endpoint,brevoFields(email,extra));
@@ -87,7 +107,7 @@ document.querySelectorAll('form[data-signup]').forEach(form=>{
     if(endpoint){
       status.textContent='Wird gesendet …';
       try{
-        if(/sibforms\.com/.test(endpoint))await postBrevo(endpoint,data.get('email'),type==='newsletter'?{zielgruppe:data.get('zielgruppe')}:{});
+        if(/sibforms\.com/.test(endpoint))await postBrevo(endpoint,data.get('email'),brevoExtra(type,data));
         else{
           const res=await fetch(endpoint,{method:'POST',body:data,headers:{Accept:'application/json'}});
           if(!res.ok)throw new Error(res.status);
