@@ -1,0 +1,21 @@
+{
+  "name": "&TALENTS",
+  "short_name": "&TALENTS",
+  "lang": "de",
+  "start_url": "/andtalents-vorschau/",
+  "display": "browser",
+  "background_color": "#faf8f3",
+  "theme_color": "#faf8f3",
+  "icons": [
+    {
+      "src": "/andtalents-vorschau/assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/andtalents-vorschau/assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
