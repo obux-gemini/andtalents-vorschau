@@ -398,4 +398,8 @@
 .contact-page .contact-intro{grid-area:intro}.contact-page .contact-facts{grid-area:facts;margin-top:8px}.contact-page .contact-form{grid-area:form}
 @media(max-width:900px){.contact-page{grid-template-areas:"intro" "form" "facts";grid-template-rows:auto;row-gap:28px}.contact-page .contact-facts{margin-top:0}}
 
+/* Footer: Pilot-Link im Stil der übrigen Textlinks */
+.footer-links .text-link{justify-self:start;padding-block:2px 3px;gap:12px;color:var(--ink)}
+.footer-links .text-link:hover{color:var(--teal)}
+
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
