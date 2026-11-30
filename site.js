@@ -32,8 +32,9 @@ const BREVO_ATTRIBUTES = {
 // damit ein vorhandener Wert eines Newsletter-Kontakts erhalten bleibt.
 const KONTAKT_ZIELGRUPPE = {'Recruiter / Unternehmen':'Recruiter', 'Kandidat/in':'Kandidat'};
 
-// Tracking: IDs eintragen, sobald die Konten eingerichtet sind. Geladen wird nur
-// nach Einwilligung im Cookie-Hinweis (Statistik → Google Analytics, Marketing → Meta Pixel).
+// Tracking: IDs eintragen, sobald die Konten eingerichtet sind, danach `node build.mjs`.
+// Ohne ID gibt es für den Dienst keinen Cookie-Hinweis und keinen Abschnitt in der
+// Datenschutzerklärung. Geladen wird nur nach Einwilligung (Statistik → GA, Marketing → Meta Pixel).
 const TRACKING = {
   ga4: '',        // Google Analytics 4 Mess-ID, z. B. 'G-ABC123XYZ'
   metaPixel: ''   // Meta Pixel ID, z. B. '123456789012345'
@@ -57,22 +58,15 @@ document.querySelectorAll('[data-match-example]').forEach(example=>{
 });
 
 // ===== Formulare =====
-// Brevo erwartet das Feld EMAIL. Gesendet wird als normales Formular in einen
-// unsichtbaren Rahmen: Das funktioniert auch dort, wo der Browser Skript-Anfragen an
-// fremde Seiten blockiert, und schickt jede Anmeldung genau einmal.
+// Brevo erwartet das Feld EMAIL. Gesendet wird per Skript an die Formular-Adresse mit
+// ?isAjax=1: Brevo antwortet dann mit JSON ({success:true} oder {success:false, errors}).
+// Erst eine bestätigte Antwort zeigt die Erfolgsmeldung; bei Fehlern bleiben die Eingaben stehen.
 function brevoFields(email,extra){
   const f={EMAIL:email||'',email_address_check:'',locale:'de'};
   for(const [key,attr] of Object.entries(BREVO_ATTRIBUTES)){const v=String(extra[key]||'').trim();if(attr&&v)f[attr]=v;}
   return f;
 }
-function postBrevoFrame(endpoint,fields){
-  // Je Sendung ein eigener Rahmen, damit sich zwei Sendungen nicht gegenseitig abbrechen
-  const name='at-brevo-'+Date.now()+'-'+Math.random().toString(36).slice(2,7);
-  const sink=document.createElement('iframe');sink.name=name;sink.hidden=true;sink.title='Formularversand';document.body.appendChild(sink);
-  const f=document.createElement('form');f.method='POST';f.action=endpoint;f.target=name;f.hidden=true;
-  for(const [k,v] of Object.entries(fields)){const i=document.createElement('input');i.type='hidden';i.name=k;i.value=v;f.appendChild(i);}
-  document.body.appendChild(f);f.submit();setTimeout(()=>f.remove(),1000);setTimeout(()=>sink.remove(),30000);
-}
+class BrevoError extends Error{constructor(errors){super('Brevo hat die Eingaben abgelehnt');this.errors=errors||{};}}
 // Welche Formularfelder an Brevo gehen, je Formular
 function brevoExtra(type,data){
   const g=k=>data.get(k)||'';
@@ -81,9 +75,20 @@ function brevoExtra(type,data){
   if(type==='test')return {zielgruppe:'Recruiter',name:g('name'),rolle:g('rolle'),unternehmen:g('unternehmen'),berufsgruppen:g('berufsgruppen'),nachricht:g('nachricht')};
   return {};
 }
-function postBrevo(endpoint,email,extra={}){
-  postBrevoFrame(endpoint,brevoFields(email,extra));
-  return new Promise(r=>setTimeout(r,600));
+async function postBrevo(endpoint,email,extra={}){
+  const body=new FormData();
+  for(const [k,v] of Object.entries(brevoFields(email,extra)))body.append(k,v);
+  const url=endpoint+(endpoint.includes('?')?'&':'?')+'isAjax=1';
+  const res=await fetch(url,{method:'POST',body});   // wirft bei Netzwerkfehler
+  let json=null;try{json=await res.json();}catch(e){}
+  if(json&&json.success===false)throw new BrevoError(json.errors);
+  if(!res.ok)throw new Error('Brevo antwortet mit Status '+res.status);
+  return json;
+}
+function errorText(err){
+  if(err instanceof BrevoError&&err.errors.EMAIL)return 'Bitte prüfe Deine E-Mail-Adresse und versuch es noch einmal.';
+  if(err instanceof BrevoError)return `Bitte prüfe Deine Angaben und versuch es noch einmal. Oder schreib uns direkt an ${CONTACT_MAIL}.`;
+  return `Wir konnten nicht bestätigen, dass Deine Angaben angekommen sind. Bitte versuch es noch einmal oder schreib uns direkt an ${CONTACT_MAIL}.`;
 }
 const labels = {test:'Anfrage Testzugang Recruiter', newsletter:'Newsletter-Anmeldung', abmelden:'Newsletter abbestellen', kontakt:'Kontaktanfrage'};
 const done = {
@@ -114,21 +119,25 @@ document.querySelectorAll('form[data-signup]').forEach(form=>{
           if(!res.ok)throw new Error(res.status);
         }
         // Newsletter-Häkchen im Testzugang-Formular: Anmeldung bei Brevo, Bestätigung per Double-Opt-in
-        if(type==='test'&&data.get('newsletter')==='ja'&&FORM_ENDPOINTS.newsletter)await postBrevo(FORM_ENDPOINTS.newsletter,data.get('email'),{zielgruppe:'Recruiter'});
+        let extraNote='';
+        if(type==='test'&&data.get('newsletter')==='ja'&&FORM_ENDPOINTS.newsletter){
+          try{await postBrevo(FORM_ENDPOINTS.newsletter,data.get('email'),{zielgruppe:'Recruiter'});extraNote=' Für den Newsletter schicken wir Dir außerdem eine E-Mail zur Bestätigung.';}
+          catch(e){console.error('Newsletter-Anmeldung fehlgeschlagen:',e);extraNote=' Die Newsletter-Anmeldung hat leider nicht geklappt – Du kannst sie unten auf der Seite wiederholen.';}
+        }
         form.reset();
         status.classList.add('ok');
-        status.textContent=done[type]||done.test;
+        status.textContent=(done[type]||done.test)+extraNote;
         window.atTrack?.(type);
       }catch(err){
         console.error('Formular konnte nicht gesendet werden:',err);
         status.classList.add('err');
-        status.textContent=`Das hat leider nicht geklappt. Schreib uns gern direkt an ${CONTACT_MAIL}.`;
+        status.textContent=errorText(err);
       }
       release();
       return;
     }
     // Testzugang per E-Mail-Entwurf: Newsletter-Häkchen trotzdem direkt an Brevo
-    if(type==='test'&&data.get('newsletter')==='ja'&&FORM_ENDPOINTS.newsletter)postBrevo(FORM_ENDPOINTS.newsletter,data.get('email'),{zielgruppe:'Recruiter'});
+    if(type==='test'&&data.get('newsletter')==='ja'&&FORM_ENDPOINTS.newsletter)postBrevo(FORM_ENDPOINTS.newsletter,data.get('email'),{zielgruppe:'Recruiter'}).catch(e=>console.error(e));
     const lines=[];
     for(const [key,value] of data.entries()){if(String(value).trim())lines.push(`${form.querySelector(`[name="${key}"]`)?.dataset.label||key}: ${value}`);}
     const subject=`&TALENTS: ${labels[type]||'Anfrage'}${data.get('beruf')?' – '+data.get('beruf'):''}`;
@@ -148,6 +157,9 @@ document.querySelectorAll('form[data-signup]').forEach(form=>{
 // Seite neu geladen, damit nichts weiterläuft.
 (function(){
   const KEY='at-consent', VERSION=2;
+  // Nur Dienste mit eingetragener ID gelten als aktiv. Ohne aktiven Dienst gibt es keinen Hinweis.
+  const ACTIVE={statistik:!!TRACKING.ga4, marketing:!!TRACKING.metaPixel};
+  const ANY=ACTIVE.statistik||ACTIVE.marketing;
   const read=()=>{try{const v=JSON.parse(localStorage.getItem(KEY)||'null');return v&&v.v===VERSION?v:null;}catch(e){return null;}};
   const write=c=>{const v={v:VERSION,notwendig:true,statistik:!!c.statistik,marketing:!!c.marketing,zeit:new Date().toISOString()};try{localStorage.setItem(KEY,JSON.stringify(v));}catch(e){}document.dispatchEvent(new CustomEvent('atconsentchange',{detail:v}));return v;};
   const get=()=>read()||{notwendig:true,statistik:false,marketing:false};
@@ -201,8 +213,9 @@ document.querySelectorAll('form[data-signup]').forEach(form=>{
   function build(){
     box=document.createElement('div');
     box.className='consent';box.setAttribute('role','dialog');box.setAttribute('aria-modal','false');box.setAttribute('aria-labelledby','consent-title');
-    box.innerHTML=`<div class="consent-inner"><h2 id="consent-title">Deine Privatsphäre</h2><p>Wir speichern nur, was für die Website nötig ist. Mit Deiner Einwilligung nutzen wir außerdem Google Analytics, um zu verstehen, wie die Website genutzt wird, und das Meta Pixel, um unsere Anzeigen auf Facebook und Instagram zu messen. Dabei können Daten in die USA übermittelt werden. Du kannst Deine Auswahl jederzeit unter „Cookie-Einstellungen“ im Seitenfuß ändern. Mehr in der <a href="datenschutz.html">Datenschutzerklärung</a> · <a href="impressum.html">Impressum</a></p>
-<div class="consent-prefs" hidden><label class="consent-opt"><input type="checkbox" checked disabled><span><b>Notwendig</b><small>Speichert Deine Auswahl in diesem Hinweis. Immer aktiv.</small></span></label><label class="consent-opt"><input type="checkbox" data-c="statistik"><span><b>Statistik · Google Analytics</b><small>Google Ireland Ltd. Zählt Seitenaufrufe und Klicks pseudonym. Cookies _ga, _ga_* bis 13 Monate.</small></span></label><label class="consent-opt"><input type="checkbox" data-c="marketing"><span><b>Marketing · Meta Pixel</b><small>Meta Platforms Ireland Ltd. Misst, ob Anzeigen auf Facebook und Instagram zu Besuchen und Anmeldungen führen. Cookie _fbp bis 90 Tage.</small></span></label></div>
+    const uses=[ACTIVE.statistik&&'Google Analytics, um zu verstehen, wie die Website genutzt wird',ACTIVE.marketing&&'das Meta Pixel, um unsere Anzeigen auf Facebook und Instagram zu messen'].filter(Boolean).join(', und ');
+    box.innerHTML=`<div class="consent-inner"><h2 id="consent-title">Deine Privatsphäre</h2><p>Wir speichern nur, was für die Website nötig ist. Mit Deiner Einwilligung nutzen wir außerdem ${uses}. Dabei können Daten in die USA übermittelt werden. Du kannst Deine Auswahl jederzeit unter „Cookie-Einstellungen“ im Seitenfuß ändern. Mehr in der <a href="datenschutz.html">Datenschutzerklärung</a> · <a href="impressum.html">Impressum</a></p>
+<div class="consent-prefs" hidden><label class="consent-opt"><input type="checkbox" checked disabled><span><b>Notwendig</b><small>Speichert Deine Auswahl in diesem Hinweis. Immer aktiv.</small></span></label>${ACTIVE.statistik?`<label class="consent-opt"><input type="checkbox" data-c="statistik"><span><b>Statistik · Google Analytics</b><small>Google Ireland Ltd. Zählt Seitenaufrufe und Klicks pseudonym. Cookies _ga, _ga_* bis 13 Monate.</small></span></label>`:''}${ACTIVE.marketing?`<label class="consent-opt"><input type="checkbox" data-c="marketing"><span><b>Marketing · Meta Pixel</b><small>Meta Platforms Ireland Ltd. Misst, ob Anzeigen auf Facebook und Instagram zu Besuchen und Anmeldungen führen. Cookie _fbp bis 90 Tage.</small></span></label>`:''}</div>
 <div class="consent-actions"><button type="button" class="c-btn" data-a="reject">Nur notwendige</button><button type="button" class="c-btn" data-a="accept">Alle akzeptieren</button><button type="button" class="c-link" data-a="prefs">Einstellungen</button><button type="button" class="c-btn" data-a="save" hidden>Auswahl speichern</button></div></div>`;
     document.body.appendChild(box);
     const prefs=box.querySelector('.consent-prefs');
@@ -210,7 +223,7 @@ document.querySelectorAll('form[data-signup]').forEach(form=>{
     box.addEventListener('click',e=>{
       const a=e.target.closest('[data-a]')?.dataset.a; if(!a)return;
       if(a==='reject')set({});
-      if(a==='accept')set({statistik:true,marketing:true});
+      if(a==='accept')set({statistik:ACTIVE.statistik,marketing:ACTIVE.marketing});
       if(a==='prefs'){prefs.hidden=false;box.querySelector('[data-a=prefs]').hidden=true;box.querySelector('[data-a=save]').hidden=false;}
       if(a==='save'){const c={};prefs.querySelectorAll('[data-c]').forEach(i=>c[i.dataset.c]=i.checked);set(c);}
     });
@@ -223,6 +236,7 @@ document.querySelectorAll('form[data-signup]').forEach(form=>{
     box.hidden=false;box.querySelector('button').focus({preventScroll:true});
   }
   function hide(){box.hidden=true;}
+  if(!ANY){document.querySelectorAll('[data-consent-open]').forEach(b=>b.hidden=true);return;}
   document.querySelectorAll('[data-consent-open]').forEach(b=>b.addEventListener('click',()=>show(true)));
   const saved=read();
   if(saved)apply(saved,null); else show(false);

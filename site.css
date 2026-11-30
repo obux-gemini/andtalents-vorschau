@@ -393,4 +393,9 @@
 /* Fehlermeldung in Formularen */
 .form-status.err{background:#fdecea;color:#b3261e;font-weight:600;padding:12px 14px;border-radius:8px;border:1px solid #f5c2bd}
 
+/* Kontaktseite: Formular mobil direkt unter der Einleitung */
+.contact-page{grid-template-areas:"intro form" "facts form";grid-template-rows:auto 1fr;row-gap:0}
+.contact-page .contact-intro{grid-area:intro}.contact-page .contact-facts{grid-area:facts;margin-top:8px}.contact-page .contact-form{grid-area:form}
+@media(max-width:900px){.contact-page{grid-template-areas:"intro" "form" "facts";grid-template-rows:auto;row-gap:28px}.contact-page .contact-facts{margin-top:0}}
+
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
