@@ -4,7 +4,8 @@
 // newsletter / abmelden: Wert von action="https://….sibforms.com/serve/…" aus dem
 //   HTML-Code des jeweiligen Brevo-Formulars.
 const FORM_ENDPOINTS = {
-  test: '',        // Brevo-Formular „Testzugang“ (Benachrichtigung per Automation)
+  // Brevo-Formular „Testzugang“ (Benachrichtigung per Automation)
+  test: 'https://ce3252d7.sibforms.com/serve/MUIFALfHTRoACApS_684aYdo3tS-rGJxNZHBUnrQpw2sDczHZn1I_uhJnSEMSENxsGjbSqfQ5DBWEBg-CaaSJEtSKLJgNLKRt3X1ynkx5aKNODfmpZbgCdIcKEEEJebHw9oddGjLOlnloLNN0OdjrLu6K_6m4MV5VhO0lF6WlP4F_Dwa673_f8zRz5LjQITaRTNpkrSm8WeFKepVQA==',
   // Brevo-Anmeldeformular „Newsletter &TALENTS“ (Double-Opt-in)
   newsletter: 'https://ce3252d7.sibforms.com/serve/MUIFAHXjBZr3sbG2xHQXke0cX_CU7Dhfd8RJ4gOpQFv_Kg8jlSWelOdH3rP9IRlRCgtrJiCdDXR4BE6DgcvbWWI2hX_v8oSbyuI5Uek6AfdSSJH9yyy-l_xXmeBpYMEP-d7YykabHr1xeTPvPghvTrVBNHGS_S8FN5Ws36lqharXcEsQqaqjX6ONuhBk7Gf-pH85_YHAZLJLKBfKow==',
   // Brevo-Abmeldeformular
