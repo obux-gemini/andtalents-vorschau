@@ -402,4 +402,10 @@
 .footer-links .text-link{justify-self:start;padding-block:2px 3px;gap:12px;color:var(--ink)}
 .footer-links .text-link:hover{color:var(--teal)}
 
+/* Ablauf mit vier Schritten (Recruiter-Seite) */
+.steps-4{grid-template-columns:repeat(4,1fr);gap:28px}
+.step-icon-4{background:#dcebe9;color:#0f6b66}
+@media(max-width:1100px){.steps-4{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:680px){.steps-4{grid-template-columns:1fr}}
+
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
