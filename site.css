@@ -408,4 +408,9 @@
 @media(max-width:1100px){.steps-4{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:680px){.steps-4{grid-template-columns:1fr}}
 
+/* Untertitel unter H2 und Antwortzeile nach „Stellenanzeigen heute“ */
+.h2-sub{margin:20px 0 0;font-weight:700;font-size:19px;line-height:1.4;color:var(--teal-dark);max-width:560px}
+.pain-answer{margin:34px 0 0;padding:18px 22px;border-left:4px solid var(--orange);background:#fff;border-radius:0 14px 14px 0;font-size:18px;line-height:1.5;color:var(--ink)}
+.pain-answer strong{color:var(--teal-dark)}
+
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
